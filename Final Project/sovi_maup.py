@@ -34,7 +34,7 @@ Step 2  Build the index   standardize, varimax, build_index, additive_index,
 Step 3  Map differences   scale_pairs, difference_table, summarize_differences,
                           simulate_ranks, run_simulations, add_reliability,
                           seed_check, plot_difference_maps, plot_difference_histograms
-Step 4  Compare scales    compare_scales, top_share_agreement, zoom_summary
+Step 4  Compare scales    compare_scales, top_share_agreement, metro_summary
 Tests                     check_nesting, hand_check_table
 
 run_all() runs every step and saves all tables and maps; it is used when the
@@ -94,7 +94,7 @@ def load_config(path="config.toml"):
         cfg = tomllib.load(f)
 
     # Basic checks so that typos are caught early
-    for section in ["study", "paths", "maps", "test", "download", "screening", "index", "uncertainty", "indicators"]:
+    for section in ["study", "paths", "maps", "metro", "test", "download", "screening", "index", "uncertainty", "indicators"]:
         if section not in cfg:
             raise KeyError(f"config.toml is missing the [{section}] section")
     for scale in cfg["study"]["scales"]:
@@ -514,6 +514,47 @@ def draw_panel(ax, gdf, outline, cmap, vmin, vmax, title):
     ax.set_axis_off()
 
 
+def metro_mask(geoids, cfg):
+    """True for units inside the metro area of the config ([metro] counties).
+    Counties are read from the GEOID (characters 3-5), so this works at every scale."""
+    return pd.Series(geoids, index=geoids).str[2:5].isin(cfg["metro"]["counties"]).values
+
+
+def metro_outline(data, cfg):
+    """Outer boundary of the metro area (its counties dissolved into one polygon)."""
+    gdf = data[cfg["study"]["scales"][-1]]["gdf"]
+    counties = gdf[gdf["GEOID"].str[:5].isin(
+        [cfg["study"]["state_fips"] + c for c in cfg["metro"]["counties"]])]
+    shape = counties.union_all() if hasattr(counties, "union_all") else counties.unary_union
+    return gpd.GeoSeries([shape], crs=gdf.crs)
+
+
+def add_metro_and_window(ax_state, ax_zoom, metro, xlim, ylim):
+    """Draw the metro boundary (used for the summaries) on the state panel and
+    the zoom panel, the zoom window (display only) on the state panel, and set
+    the zoom panel's extent to the window."""
+    metro.boundary.plot(ax=ax_state, color="black", linewidth=0.9)
+    if ax_zoom is None:
+        return
+    metro.boundary.plot(ax=ax_zoom, color="black", linewidth=1.2)
+    ax_zoom.set_xlim(xlim)
+    ax_zoom.set_ylim(ylim)
+    ax_state.plot([xlim[0], xlim[1], xlim[1], xlim[0], xlim[0]],
+                  [ylim[0], ylim[0], ylim[1], ylim[1], ylim[0]],
+                  color="#555555", linewidth=0.8, linestyle="--")
+
+
+def metro_legend(fig, cfg, zoom=True):
+    """Legend for the metro boundary and the zoom window."""
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color="black", linewidth=1.2, label=cfg["metro"]["name"])]
+    if zoom:
+        handles.append(Line2D([], [], color="#555555", linewidth=0.8, linestyle="--",
+                              label="Zoom window (display only)"))
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False,
+               fontsize=9, bbox_to_anchor=(0.45, 0.03 if zoom else 0.08))
+
+
 def zoom_limits(cfg):
     """Projected x and y limits of the zoom box in the config."""
     w, s, e, n = cfg["maps"]["zoom_bbox"]
@@ -522,11 +563,13 @@ def zoom_limits(cfg):
 
 
 def multi_scale_figure(data, cfg, column_values, cmap, vmin, vmax, label, title,
-                       extend="neither", zoom=True):
+                       extend="neither", zoom=True, show_metro=True):
     """Figure with one column per scale: the whole state on top and, if zoom
-    is True, the zoom area below. column_values is a dictionary scale -> Series."""
+    is True, the zoom area below. If show_metro is True, the metro boundary
+    (and the zoom window) are drawn. column_values is a dictionary scale -> Series."""
     scales = list(data)
     outline = data[scales[-1]]["gdf"]
+    metro = metro_outline(data, cfg)
     xlim, ylim = zoom_limits(cfg)
     rows = 2 if zoom else 1
     fig, axes = plt.subplots(rows, len(scales), figsize=(4.2 * len(scales), 6.6 if zoom else 3.4),
@@ -536,17 +579,18 @@ def multi_scale_figure(data, cfg, column_values, cmap, vmin, vmax, label, title,
         layer = map_layer(data[scale], column_values[scale])
         n = int(column_values[scale].notna().sum())
         draw_panel(axes[0, j], layer, outline, cmap, vmin, vmax, f"{scale.title()} (n = {n:,})")
-        if not zoom:
-            continue
-        draw_panel(axes[1, j], layer, outline, cmap, vmin, vmax, cfg["maps"]["zoom_name"])
-        axes[1, j].set_xlim(xlim)
-        axes[1, j].set_ylim(ylim)
-        # draw the zoom box on the state map
-        axes[0, j].plot([xlim[0], xlim[1], xlim[1], xlim[0], xlim[0]],
-                        [ylim[0], ylim[0], ylim[1], ylim[1], ylim[0]], color="black", linewidth=0.8)
+        if zoom:
+            draw_panel(axes[1, j], layer, outline, cmap, vmin, vmax, cfg["maps"]["zoom_name"])
+        if show_metro:
+            add_metro_and_window(axes[0, j], axes[1, j] if zoom else None, metro, xlim, ylim)
+        elif zoom:
+            axes[1, j].set_xlim(xlim)
+            axes[1, j].set_ylim(ylim)
     sm_ = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin, vmax))
     fig.colorbar(sm_, ax=axes, shrink=0.6, extend=extend, label=label)
     fig.suptitle(title, fontsize=11)
+    if show_metro:
+        metro_legend(fig, cfg, zoom)
     return fig
 
 
@@ -563,7 +607,7 @@ def plot_indicator_maps(data, keep, cfg, labels=None):
         values = {scale: d["values"][name] for scale, d in data.items()}
         fig = multi_scale_figure(data, cfg, values, SEQ_CMAP, vmin, vmax, labels.get(name, name),
                                  f"{name}: {labels.get(name, name)}", extend="both",
-                                 zoom=cfg["maps"]["zoom_indicator_maps"])
+                                 zoom=cfg["maps"]["zoom_indicator_maps"], show_metro=False)
         fig.savefig(folder / f"{name}.png", dpi=200, bbox_inches="tight")
         plt.close(fig)
     log.info(f"Saved {len(keep)} indicator maps to {folder}")
@@ -917,6 +961,7 @@ def plot_difference_maps(data, table, small, large, cfg):
     lim = cfg["maps"]["diff_limit"]
     gdf = data[small]["gdf"].set_index("GEOID").loc[table.index]
     outline = data[large]["gdf"]
+    metro = metro_outline(data, cfg)
     xlim, ylim = zoom_limits(cfg)
     columns = [("All differences", table["diff"])]
     if "reliable" in table:
@@ -929,15 +974,13 @@ def plot_difference_maps(data, table, small, large, cfg):
         layer["value"] = values
         draw_panel(axes[0, j], layer, outline, DIV_CMAP, -lim, lim, title)
         draw_panel(axes[1, j], layer, outline, DIV_CMAP, -lim, lim, cfg["maps"]["zoom_name"])
-        axes[1, j].set_xlim(xlim)
-        axes[1, j].set_ylim(ylim)
-        axes[0, j].plot([xlim[0], xlim[1], xlim[1], xlim[0], xlim[0]],
-                        [ylim[0], ylim[0], ylim[1], ylim[1], ylim[0]], color="black", linewidth=0.8)
+        add_metro_and_window(axes[0, j], axes[1, j], metro, xlim, ylim)
     sm_ = plt.cm.ScalarMappable(cmap=DIV_CMAP, norm=plt.Normalize(-lim, lim))
     fig.colorbar(sm_, ax=axes, shrink=0.6, extend="both",
                  label=f"Rank difference ({small} minus {large})\n"
                        f"red = {small} more vulnerable than its {large} shows")
     fig.suptitle(f"Difference map: {small} minus {large} percentile rank", fontsize=12)
+    metro_legend(fig, cfg)
     out = Path(cfg["paths"]["maps"]) / f"difference_{SCALE_CODE[small]}_{SCALE_CODE[large]}.png"
     fig.savefig(out, dpi=200, bbox_inches="tight")
     plt.close(fig)
@@ -1004,27 +1047,25 @@ def compare_scales(data, tables, cfg):
         rows.append(row)
     return pd.DataFrame(rows).set_index("pair")
 
-def zoom_summary(data, tables, cfg):
-    """One row per pair of scales: how the zoom area of the maps (zoom_bbox in the
-    config, e.g. the Denver metro) differs from the rest of the state, and how the
-    largest 10% of small units (by land area) differ from their larger unit.
-    A small unit is in the zoom area if a point inside its polygon falls in the box.
+def metro_summary(data, tables, cfg):
+    """One row per pair of scales: how the metro area ([metro] in the config,
+    an official delineation such as the Denver MSA) differs from the rest of the
+    state, and how the largest 10% of small units (by land area) differ from
+    their larger unit. A unit is in the metro area if its county is one of the
+    metro counties (read from the GEOID), so no spatial overlay is needed.
     These numbers explain why area and population shares differ."""
-    xlim, ylim = zoom_limits(cfg)
     rows = []
     for (small, large), t in tables.items():
-        pts = data[small]["gdf"].set_index("GEOID").representative_point().reindex(t.index)
-        inside = ((pts.x >= xlim[0]) & (pts.x <= xlim[1]) &
-                  (pts.y >= ylim[0]) & (pts.y <= ylim[1]))
+        inside = pd.Series(metro_mask(t.index, cfg), index=t.index)
         largest = t["area_km2"] >= t["area_km2"].quantile(0.9)
         rows.append({"pair": f"{small} - {large}",
-                     "zoom_area": cfg["maps"]["zoom_name"],
-                     "zoom_units_pct": 100 * inside.mean(),
-                     "zoom_pop_pct": weighted_share(inside, t["pop"]),
-                     "zoom_area_pct": weighted_share(inside, t["area_km2"]),
-                     "reliable_in_zoom_pct": 100 * t.loc[inside, "reliable"].mean(),
+                     "metro_area": cfg["metro"]["name"],
+                     "metro_units_pct": 100 * inside.mean(),
+                     "metro_pop_pct": weighted_share(inside, t["pop"]),
+                     "metro_area_pct": weighted_share(inside, t["area_km2"]),
+                     "reliable_in_metro_pct": 100 * t.loc[inside, "reliable"].mean(),
                      "reliable_outside_pct": 100 * t.loc[~inside, "reliable"].mean(),
-                     "mean_diff_in_zoom": t.loc[inside, "diff"].mean(),
+                     "mean_diff_in_metro": t.loc[inside, "diff"].mean(),
                      "mean_diff_outside": t.loc[~inside, "diff"].mean(),
                      "largest10_ranked_higher_pct": 100 * (t.loc[largest, "diff"] > 0).mean(),
                      "largest10_mean_diff": t.loc[largest, "diff"].mean()})
@@ -1134,7 +1175,7 @@ def run_all(config_path="config.toml"):
 
     # Step 4 and tests
     compare_scales(data, tables, cfg).to_csv(tables_dir / "scale_comparison.csv")
-    zoom_summary(data, tables, cfg).to_csv(tables_dir / "zoom_summary.csv")
+    metro_summary(data, tables, cfg).to_csv(tables_dir / "metro_summary.csv")
     check_nesting(data, cfg).to_csv(tables_dir / "test_nesting.csv")
     hand_check_table(data, cfg).to_csv(tables_dir / "hand_check.csv", index=False)
     seed_check(data, structures, tables, cfg).to_csv(tables_dir / "seed_check.csv")

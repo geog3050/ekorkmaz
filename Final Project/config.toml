@@ -20,11 +20,18 @@ tables = "outputs/tables"
 logs = "logs"
 
 [maps]
-zoom_name = "Denver metro"                    # second row of each map: a zoom on the densest area
-zoom_bbox = [-105.35, 39.45, -104.60, 40.10]  # west, south, east, north (degrees)
+zoom_name = "Denver metro (zoom window)"     # second row of each map: a zoom on the densest area
+zoom_bbox = [-105.35, 39.45, -104.60, 40.10]  # display window only (west, south, east, north, degrees); not used in any statistic
 zoom_indicator_maps = false                   # add the zoom row to the 24 indicator maps (slower)
 diff_limit = 60                               # color range of difference maps: -60 to +60 rank points
 hist_bin = 5                                  # bin width (rank points) of the difference histograms
+
+[metro]
+# Official metro area used for the metro vs. rest-of-state summaries (metro_summary)
+# and drawn on the maps. Denver-Aurora-Centennial, CO MSA (OMB Bulletin 23-01, 2023):
+# Adams, Arapahoe, Broomfield, Clear Creek, Denver, Douglas, Elbert, Gilpin, Jefferson, Park.
+name = "Denver-Aurora-Centennial MSA"
+counties = ["001", "005", "014", "019", "031", "035", "039", "047", "059", "093"]   # county FIPS codes
 
 [test]
 sample_units = 2           # units per scale in the hand-check table

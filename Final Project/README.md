@@ -66,7 +66,7 @@ cd "ekorkmaz/Final Project"
 The first run downloads the data (about 5 minutes; block groups are requested
 county by county). Later runs read the saved files in `data/raw` and take about
 3 minutes. To run another state or ACS year, change the `[study]` section of
-`config.toml` and the `zoom_bbox` in `[maps]`.
+`config.toml`, the `zoom_bbox` in `[maps]`, and the metro counties in `[metro]`.
 
 ## Libraries
 
@@ -116,8 +116,10 @@ Python 3.11 or newer is needed (the code uses `tomllib`).
 
 **Step 4. Compare scales:** `compare_scales` (rank correlation, top-20% agreement,
 reliable share, and the difference maps repeated with the additive and
-fixed-structure indices) and `zoom_summary` (the zoom area of the maps, e.g. the
-Denver metro, against the rest of the state, and the largest 10% of units by area).
+fixed-structure indices) and `metro_summary` (the official Denver-Aurora-Centennial
+MSA, set by its county codes in `[metro]` of `config.toml`, against the rest of the
+state, and the largest 10% of units by area). The zoom window of the maps
+(`zoom_bbox`) is for display only; the MSA boundary is drawn on every map.
 
 ## Tests
 
@@ -143,7 +145,7 @@ Denver metro, against the rest of the state, and the largest 10% of units by are
 | `outputs/tables/difference_summary.csv` | Nelson-style statistics for each pair (O2) |
 | `outputs/tables/differences_bg_tract.csv` (and `_bg_county`, `_tract_county`) | Rank difference, 90% interval, and reliability for every unit, for each pair (O2) |
 | `outputs/tables/scale_comparison.csv` | Agreement between scales and robustness checks (O3) |
-| `outputs/tables/zoom_summary.csv` | Zoom area (Denver metro) vs. rest of the state, and the largest units (O2) |
+| `outputs/tables/metro_summary.csv` | Denver MSA vs. rest of the state, and the largest units (O2) |
 | `outputs/tables/indicator_reliability.csv` | Median CV, share with CV > 40%, and share of zero estimates per indicator and scale (O0) |
 | `outputs/tables/index_checks.csv` | Agreement of the PCA index with the additive and fixed-structure indices (O1) |
 
