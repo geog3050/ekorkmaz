@@ -50,6 +50,7 @@ top_share = 0.20           # "most vulnerable" = top 20% of units
 n_simulations = 500        # Monte Carlo draws of the ACS estimates
 z_90 = 1.645               # ACS margins of error are at the 90% level
 seed = 3050                # fixed random seed so results can be repeated
+check_seeds = [1, 2]       # other seeds used only to check that n_simulations is enough
 cv_high = 12               # CV below 12% = high reliability
 cv_low = 40                # CV above 40% = low reliability
 

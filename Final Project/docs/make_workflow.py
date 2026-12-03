@@ -132,8 +132,8 @@ container(0, y3, LW, h3, "3. Map the differences (loop over 3 pairs of scales)",
 hw = (LW - 0.2 - 0.3) / 2
 ay, ah = y3 + 0.32, 0.72
 box(0.1, ay, hw, ah, "a  MOE simulation",
-    ["simulate_ranks: 500 draws,", "indicator ~ Normal(value, MOE / 1.645)", "same structure, fixed seed"], edge=GREEN_LINE)
-box(0.1 + hw + 0.3, ay, hw, ah, "b  Overlay and subtract",
+    ["simulate_ranks: 500 draws,", "indicator ~ Normal(value, MOE / 1.645)", "same structure, fixed seed; seed_check"], edge=GREEN_LINE)
+box(0.1 + hw + 0.3, ay, hw, ah, "b  Match and subtract",
     ["difference_table: larger unit from GEOID", "diff = small rank − large rank", "+ land area and population"], edge=GREEN_LINE)
 cy, ch = ay + ah + 0.22, 0.62
 box(0.1, cy, hw, ch, "c  Reliability",
@@ -158,7 +158,7 @@ tests = [("compare_scales", ["rank correlation", "top-20% agreement", "reliable 
          ("Hand check", ["hand_check_table", "vs data.census.gov"])]
 for k, (t, l) in enumerate(tests):
     box(0.1 + k * (tw + 0.15), ty, tw, th, t, l)
-output(y4, h4, "O3  Comparison", ["scale_comparison.csv", "test_nesting.csv"])
+output(y4, h4, "O3  Comparison", ["scale_comparison.csv", "test_nesting.csv", "hand_check.csv"])
 
 out = Path(__file__).resolve().parent
 fig.savefig(out / "workflow.png", dpi=300)

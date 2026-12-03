@@ -30,11 +30,11 @@ Step 1  Prepare data      load_config, download_variable_labels, download_acs,
                           prepare_data
         O0                describe_indicators, plot_indicator_maps, plot_correlation
 Step 2  Build the index   standardize, varimax, build_index, additive_index,
-                          build_all_indices, plot_index_maps
+                          build_all_indices, index_checks, plot_index_maps
 Step 3  Map differences   scale_pairs, difference_table, summarize_differences,
                           simulate_ranks, run_simulations, add_reliability,
-                          plot_difference_maps, plot_difference_histograms
-Step 4  Compare scales    compare_scales, top_share_agreement
+                          seed_check, plot_difference_maps, plot_difference_histograms
+Step 4  Compare scales    compare_scales, top_share_agreement, zoom_summary
 Tests                     check_nesting, hand_check_table
 
 run_all() runs every step and saves all tables and maps; it is used when the
@@ -427,16 +427,22 @@ def screen_units(values, errors, pop, keep, cfg):
 
 
 def reliability_table(data, keep, cfg):
-    """Median CV and share of units with low reliability (CV > cv_low)
-    for each kept indicator and scale."""
+    """Reliability of each kept indicator at each scale:
+      median_cv          median CV (%) of the units where the CV is defined
+      share_cv_over_40   share of those units with CV > cv_low (low reliability)
+      share_zero         share of all units with an estimate of 0, where the CV
+                         is undefined (reported separately, not counted as reliable)
+    Both CV columns use the same units, so they can be compared."""
     z = cfg["uncertainty"]["z_90"]
     rows = []
     for scale, d in data.items():
         cv = coefficient_of_variation(d["values"], d["errors"], z)
         for name in keep:
+            defined = cv[name].dropna()
             rows.append({"indicator": name, "scale": scale,
-                         "median_cv": cv[name].median(),
-                         "share_cv_over_40": (cv[name] > cfg["uncertainty"]["cv_low"]).mean()})
+                         "median_cv": defined.median(),
+                         "share_cv_over_40": (defined > cfg["uncertainty"]["cv_low"]).mean(),
+                         "share_zero": (d["values"][name] == 0).mean()})
     return pd.DataFrame(rows).pivot(index="indicator", columns="scale")
 
 
@@ -710,6 +716,15 @@ def build_all_indices(data, cfg):
     return structures
 
 
+def index_checks(data):
+    """Spearman rank correlation between the PCA index and the two checks
+    (additive index and fixed-structure index) at each scale."""
+    return pd.DataFrame({
+        scale: {"PCA vs additive": d["index"]["score"].corr(d["additive"]["score"], method="spearman"),
+                "PCA vs fixed structure": d["index"]["score"].corr(d["fixed"]["score"], method="spearman")}
+        for scale, d in data.items()})
+
+
 def structure_table(structures):
     """One row per scale: units, components kept, variance explained,
     and the indicators that load strongly on each component."""
@@ -867,6 +882,30 @@ def add_reliability(table, data, small, large):
     table["diff_p95"] = np.percentile(sim_diff, 95, axis=1)
     table["reliable"] = (table["diff_p05"] > 0) | (table["diff_p95"] < 0)
     return table
+
+
+def seed_check(data, structures, tables, cfg):
+    """Check that n_simulations is enough: repeat the simulation with the other
+    seeds in check_seeds and report the share of reliable differences for each
+    seed. The main run's simulated ranks are kept unchanged."""
+    seeds = [cfg["uncertainty"]["seed"]] + list(cfg["uncertainty"].get("check_seeds", []))
+    saved = {scale: d["sim_ranks"] for scale, d in data.items()}
+    rows = []
+    for seed in seeds:
+        rng = np.random.default_rng(seed)
+        if seed != cfg["uncertainty"]["seed"]:
+            for scale, d in data.items():
+                d["sim_ranks"] = simulate_ranks(d, cfg, structures[scale], rng)
+        for (small, large), t in tables.items():
+            r = add_reliability(t.copy(), data, small, large)["reliable"]
+            rows.append({"seed": seed, "pair": f"{small} - {large}",
+                         "reliable_units_pct": 100 * r.mean(),
+                         "reliable_pop_pct": weighted_share(r, t["pop"])})
+    for scale, d in data.items():          # restore the main run
+        d["sim_ranks"] = saved[scale]
+    out = pd.DataFrame(rows).pivot(index="pair", columns="seed", values="reliable_units_pct")
+    out["max_change_points"] = out.max(axis=1) - out.min(axis=1)
+    return out
 
 
 # ---------- Difference maps and histograms ----------
@@ -1075,7 +1114,8 @@ def run_all(config_path="config.toml"):
     structures = build_all_indices(data, cfg)
     structure_table(structures).to_csv(tables_dir / "index_structure.csv")
     for scale, s in structures.items():
-        s["loadings"].to_csv(tables_dir / f"loadings_{SCALE_CODE[scale]}.csv")
+        s["loadings"].round(3).to_csv(tables_dir / f"loadings_{SCALE_CODE[scale]}.csv")
+    index_checks(data).to_csv(tables_dir / "index_checks.csv")
     plot_index_maps(data, cfg)
     plot_index_maps(data, cfg, "additive", "Additive index")
 
@@ -1096,6 +1136,8 @@ def run_all(config_path="config.toml"):
     compare_scales(data, tables, cfg).to_csv(tables_dir / "scale_comparison.csv")
     zoom_summary(data, tables, cfg).to_csv(tables_dir / "zoom_summary.csv")
     check_nesting(data, cfg).to_csv(tables_dir / "test_nesting.csv")
+    hand_check_table(data, cfg).to_csv(tables_dir / "hand_check.csv", index=False)
+    seed_check(data, structures, tables, cfg).to_csv(tables_dir / "seed_check.csv")
     log.info("Finished. Tables are in outputs/tables and maps in outputs/maps.")
     return data, tables
 

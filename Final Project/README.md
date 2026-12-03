@@ -87,7 +87,7 @@ Python 3.11 or newer is needed (the code uses `tomllib`).
 | `compute_indicators` | estimates, MOEs → 25 indicators and their MOEs (Census formulas) |
 | `check_availability` | all scales → share missing per indicator and scale; drops indicators > 20% missing |
 | `screen_units` | indicators → units with population and no missing values |
-| `reliability_table` | indicators, MOEs → median CV and share with CV > 40% |
+| `reliability_table` | indicators, MOEs → median CV and share with CV > 40% (over units where the CV is defined), and share of zero estimates (CV undefined) |
 | `prepare_data` | runs Step 1 for every scale and checks the ACS–polygon join |
 
 **O0. Describe the data:** `describe_indicators`, `plot_indicator_maps`, `plot_correlation`.
@@ -100,6 +100,7 @@ Python 3.11 or newer is needed (the code uses `tomllib`).
 | `varimax` | loadings → rotated loadings |
 | `additive_index` | indicators → sum of direction-adjusted z-scores (robustness check) |
 | `build_all_indices` | all scales → PCA, additive, and fixed-structure indices |
+| `index_checks` | indices → rank correlation of the PCA index with the additive and fixed-structure indices |
 | `structure_table`, `plot_index_maps` | summary of components; index maps |
 
 **Step 3. Map the differences (each pair of scales)**
@@ -109,6 +110,7 @@ Python 3.11 or newer is needed (the code uses `tomllib`).
 | `simulate_ranks`, `run_simulations` | indicators, MOEs, structure → 500 simulated ranks per unit |
 | `difference_table` | ranks of two scales → small rank − large rank, land area, population |
 | `add_reliability` | simulated ranks → 90% interval of each difference; reliable if it excludes 0 |
+| `seed_check` | repeats the simulation with the seeds in `check_seeds` → share of reliable differences per seed |
 | `summarize_differences` | differences → statistics and shares of area and population |
 | `plot_difference_maps`, `plot_difference_histograms` | differences → maps and histograms |
 
@@ -122,10 +124,13 @@ Denver metro, against the rest of the state, and the largest 10% of units by are
 * `check_nesting`: a point inside every smaller polygon must fall inside the larger
   polygon named by its GEOID. Result: 100% for all three pairs
   (`outputs/tables/test_nesting.csv`).
-* `hand_check_table`: shows (in the notebook) the raw ACS values and the computed
-  values of four indicators for two random units per scale. The poverty rate of
+* `hand_check_table`: lists the raw ACS values and the computed values of four
+  indicators for two random units per scale (`outputs/tables/hand_check.csv`). The poverty rate of
   block group 080050074002 was looked up on data.census.gov (table C17002) and
   recomputed by hand; it matched the code (16.52%).
+* `seed_check`: the Monte Carlo simulation is repeated with two other seeds
+  (`check_seeds` in `config.toml`). The share of reliable differences changed by
+  at most 0.8 percentage points (`outputs/tables/seed_check.csv`), so 500 draws are enough.
 
 ## Main outputs
 
@@ -139,6 +144,8 @@ Denver metro, against the rest of the state, and the largest 10% of units by are
 | `outputs/tables/differences_bg_tract.csv` (and `_bg_county`, `_tract_county`) | Rank difference, 90% interval, and reliability for every unit, for each pair (O2) |
 | `outputs/tables/scale_comparison.csv` | Agreement between scales and robustness checks (O3) |
 | `outputs/tables/zoom_summary.csv` | Zoom area (Denver metro) vs. rest of the state, and the largest units (O2) |
+| `outputs/tables/indicator_reliability.csv` | Median CV, share with CV > 40%, and share of zero estimates per indicator and scale (O0) |
+| `outputs/tables/index_checks.csv` | Agreement of the PCA index with the additive and fixed-structure indices (O1) |
 
 ## About the author
 
