@@ -36,7 +36,7 @@ Step 3  Map differences   scale_pairs, difference_table, summarize_differences,
                           seed_check, plot_difference_maps, plot_difference_equation,
                           plot_difference_histograms
 Step 4  Compare scales    compare_scales, top_share_agreement, metro_summary
-Tests                     check_nesting, hand_check_table
+Tests                     check_nesting, check_pca, hand_check_table
 
 run_all() runs every step and saves all tables and maps; it is used when the
 file is run as a script (python sovi_maup.py). run_analysis.ipynb runs the
@@ -160,9 +160,12 @@ class RequestRefused(RuntimeError):
     that is not published for this geography)."""
 
 
-def web_get(url, cfg, params=None):
+def web_get(url, cfg, params=None, record_failure=True):
     """Download a URL. Retry a few times if the server is busy.
-    Stop with a clear message if the request itself is wrong."""
+    Stop with a clear message if the request itself is wrong.
+    Every failed download is recorded as "failed" in data/raw/metadata.csv
+    (record_failure=False is used only by table_is_published, where a refused
+    request is an expected answer, not a failure)."""
     wait = cfg["download"]["wait_seconds"]
     tries = cfg["download"]["max_tries"]
     for attempt in range(1, tries + 1):
@@ -175,6 +178,9 @@ def web_get(url, cfg, params=None):
                 return r
             # 4xx errors mean the request is wrong: retrying will not help
             if 400 <= r.status_code < 500:
+                if record_failure:
+                    add_to_metadata(cfg, url.split("/")[-1], url, "failed",
+                                    f"request refused ({r.status_code})")
                 raise RequestRefused(f"Request refused ({r.status_code}) for {r.url}\n"
                                    f"Server message: {r.text[:300]}")
             log.warning(f"Try {attempt}/{tries}: server returned {r.status_code} for {url}")
@@ -218,12 +224,13 @@ def download_variable_labels(cfg):
     return labels
 
 
-def acs_request(cfg, fields, geo_for, geo_in, api_key):
+def acs_request(cfg, fields, geo_for, geo_in, api_key, record_failure=True):
     """One Census API request. Returns a DataFrame of text values."""
     params = {"get": ",".join(fields), "for": geo_for, "in": geo_in}
     if api_key:
         params["key"] = api_key
-    rows = web_get(ACS_URL.format(year=cfg["study"]["acs_year"]), cfg, params).json()
+    rows = web_get(ACS_URL.format(year=cfg["study"]["acs_year"]), cfg, params,
+                   record_failure=record_failure).json()
     return pd.DataFrame(rows[1:], columns=rows[0])
 
 
@@ -236,7 +243,7 @@ def table_is_published(cfg, table_vars, scale, county_fips, api_key):
     if scale != "county":
         geo_in += f" county:{county_fips}"
     try:
-        acs_request(cfg, [table_vars[0] + "E"], geo_for, geo_in, api_key)
+        acs_request(cfg, [table_vars[0] + "E"], geo_for, geo_in, api_key, record_failure=False)
         return True
     except RequestRefused:
         return False
@@ -1150,6 +1157,48 @@ def check_nesting(data, cfg):
     return pd.DataFrame(rows).set_index("pair")
 
 
+def check_pca(data, structures, tol=1e-6):
+    """Test the hand-written PCA and varimax of build_index at every scale.
+      1. Variance explained by each kept component (before rotation) must equal
+         scikit-learn's PCA on the same z-scores.
+      2. Varimax is an orthogonal rotation, so it must not change each
+         indicator's communality (sum of squared loadings) or the total variance
+         explained by the kept components.
+      3. The rotated component scores must be uncorrelated with variance 1.
+    Returns one row per scale with the largest deviation of each check and
+    whether all three are below tol."""
+    from sklearn.decomposition import PCA
+    rows = []
+    for scale, s in structures.items():
+        values = data[scale]["values"][s["indicators"]]
+        z = standardize(values).values
+        k = s["n_components"]
+
+        # 1. numpy eigenvalues vs scikit-learn
+        sk = PCA(n_components=k).fit(z)
+        d_explained = np.abs(sk.explained_variance_ratio_ - s["explained"]).max()
+
+        # 2. communalities and total variance before and after varimax
+        unrotated = sk.components_.T * np.sqrt(s["eigenvalues"][:k])
+        rotated = s["loadings"].values
+        d_communality = np.abs((unrotated ** 2).sum(axis=1) - (rotated ** 2).sum(axis=1)).max()
+        d_total = abs((rotated ** 2).sum() - s["eigenvalues"][:k].sum())
+
+        # 3. rotated scores: correlation matrix should be the identity
+        scores = z @ s["coef"]
+        d_scores = np.abs(np.corrcoef(scores, rowvar=False) - np.eye(k)).max() if k > 1 else 0.0
+
+        rows.append({"scale": scale, "components": k,
+                     "max_diff_explained_vs_sklearn": d_explained,
+                     "max_diff_communality_varimax": d_communality,
+                     "diff_total_variance_varimax": d_total,
+                     "max_diff_score_corr_identity": d_scores,
+                     "passed": max(d_explained, d_communality, d_total, d_scores) < tol})
+        if not rows[-1]["passed"]:
+            log.warning(f"{scale}: PCA test failed {rows[-1]}")
+    return pd.DataFrame(rows).set_index("scale")
+
+
 def formula_text(ind):
     """Readable formula of an indicator, e.g. (A + B) / (C) * 100."""
     def terms(codes):
@@ -1231,6 +1280,7 @@ def run_all(config_path="config.toml"):
     compare_scales(data, tables, cfg).to_csv(tables_dir / "scale_comparison.csv")
     metro_summary(data, tables, cfg).to_csv(tables_dir / "metro_summary.csv")
     check_nesting(data, cfg).to_csv(tables_dir / "test_nesting.csv")
+    check_pca(data, structures).to_csv(tables_dir / "test_pca.csv")
     hand_check_table(data, cfg).to_csv(tables_dir / "hand_check.csv", index=False)
     seed_check(data, structures, tables, cfg).to_csv(tables_dir / "seed_check.csv")
     log.info("Finished. Tables are in outputs/tables and maps in outputs/maps.")

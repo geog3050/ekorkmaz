@@ -28,7 +28,7 @@ are not read as effects of the unit.
 | `logs/run.log` | Messages and warnings from each run |
 
 `data/` and `logs/` are not in the repository; the code creates them. `outputs/` holds the maps and tables used in the report (the code recreates them).
-`data/raw/metadata.csv` records every download (file, source, status), including failed ones; it is the only file from `data/` in the repository.
+`data/raw/metadata.csv` records every download (file, source, status), including failed ones (a request refused by the server or no answer after three tries); it is the only file from `data/` in the repository.
 
 ## Data
 
@@ -70,7 +70,7 @@ county by county). Later runs read the saved files in `data/raw` and take about
 
 ## Libraries
 
-pandas, numpy, geopandas, pyogrio, matplotlib, requests (see `environment.yml`).
+pandas, numpy, geopandas, pyogrio, matplotlib, requests, and scikit-learn (used only in the `check_pca` test; the index itself uses numpy). See `environment.yml`.
 Python 3.11 or newer is needed (the code uses `tomllib`).
 
 ## Workflow and functions
@@ -127,10 +127,15 @@ state, and the largest 10% of units by area). The zoom window of the maps
 * `check_nesting`: a point inside every smaller polygon must fall inside the larger
   polygon named by its GEOID. Result: 100% for all three pairs
   (`outputs/tables/test_nesting.csv`).
+* `check_pca`: tests the hand-written PCA and varimax of `build_index` at each scale:
+  the variance explained by each kept component must equal scikit-learn's PCA on the
+  same z-scores, varimax must leave each indicator's communality and the total variance
+  unchanged, and the rotated component scores must be uncorrelated with variance 1
+  (`outputs/tables/test_pca.csv`).
 * `hand_check_table`: lists the raw ACS values and the computed values of four
   indicators for two random units per scale (`outputs/tables/hand_check.csv`). The poverty rate of
   block group 080050074002 was looked up on data.census.gov (table C17002) and
-  recomputed by hand; it matched the code (16.52%).
+  recomputed by hand; it matched the code (16.52%), and so did its MOE recomputed with the Census proportion formula (22.17 points).
 * `seed_check`: the Monte Carlo simulation is repeated with two other seeds
   (`check_seeds` in `config.toml`). The share of reliable differences changed by
   at most 0.8 percentage points (`outputs/tables/seed_check.csv`), so 500 draws are enough.
