@@ -121,9 +121,9 @@ x2e = 0.1 + bw / 2
 mid = r1y + rh + 0.1
 arrow([(x2d, r1y + rh), (x2d, mid), (x2e, mid), (x2e, r2y)])
 xc = 0.1 + 3 * (bw + 0.18)
-box(xc, r2y, bw, rh + 0.1, "Checks", ["additive_index", "fixed structure"], dashed=True)
+box(xc, r2y, bw, rh + 0.1, "Checks", ["additive_index", "fixed structure", "index_checks"], dashed=True)
 arrow([(0.1 + 2 * (bw + 0.18) + bw, r2y + (rh + 0.1) / 2), (xc, r2y + (rh + 0.1) / 2)], dashed=True)
-output(y2, h2, "O1  Index", ["index maps (PCA and", "additive), loadings,", "index_structure.csv"])
+output(y2, h2, "O1  Index", ["index maps (PCA and", "additive), loadings,", "index_structure.csv,", "index_checks.csv"])
 
 # ---------------- step 3 ----------------
 y3, h3 = y2 + h2 + 0.28, 2.0
@@ -145,7 +145,7 @@ xb = 0.1 + hw + 0.3 + hw / 2
 arrow([(xa, ay + ah), (xa, cy)])
 arrow([(xb, ay + ah), (xb, ay + ah + 0.11), (xa + 0.25, ay + ah + 0.11), (xa + 0.25, cy)])
 arrow([(0.1 + hw, cy + ch / 2), (0.1 + hw + 0.3, cy + ch / 2)])
-output(y3, h3, "O2  Differences", ["3 difference maps", "(all / reliable only)", "3 equation figures", "difference_summary.csv"])
+output(y3, h3, "O2  Differences", ["3 difference maps", "(all / reliable only)", "3 equation figures", "difference_summary.csv", "seed_check.csv"])
 
 # ---------------- step 4 ----------------
 y4, h4 = y3 + h3 + 0.28, 1.12
@@ -153,12 +153,12 @@ arrow([(LW / 2, y3 + h3), (LW / 2, y4)])
 container(0, y4, LW, h4, "4. Compare scales and test")
 tw = (LW - 0.2 - 2 * 0.15) / 3
 ty, th = y4 + 0.32, 0.7
-tests = [("compare_scales", ["rank correlation", "top-20% agreement", "reliable share, checks"]),
+tests = [("compare_scales", ["rank correlation, top-20%", "agreement, reliable share;", "metro_summary (MSA)"]),
          ("check_nesting", ["point in parent polygon", "(GEOID vs geometry)"]),
          ("Hand check", ["hand_check_table", "vs data.census.gov"])]
 for k, (t, l) in enumerate(tests):
     box(0.1 + k * (tw + 0.15), ty, tw, th, t, l)
-output(y4, h4, "O3  Comparison", ["scale_comparison.csv", "test_nesting.csv", "hand_check.csv"])
+output(y4, h4, "O3  Comparison", ["scale_comparison.csv", "metro_summary.csv", "test_nesting.csv", "hand_check.csv"])
 
 out = Path(__file__).resolve().parent
 fig.savefig(out / "workflow.png", dpi=300)
