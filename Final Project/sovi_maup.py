@@ -73,12 +73,15 @@ POP_VAR = "B01003_001"
 log = logging.getLogger("sovi_maup")
 
 # Map colors. Sequential = one hue, light to dark (magnitude).
-# Diverging = blue and red arms with a neutral gray middle (sign of a difference).
+# Diverging = green and purple arms with a white middle (sign of a difference).
+# Green/purple keeps blue for the index maps only, and the white middle stays
+# distinct from the gray used for differences within sampling error.
 SEQ_CMAP = LinearSegmentedColormap.from_list(
     "seq_blue", ["#cde2fb", "#86b6ef", "#3987e5", "#1c5cab", "#0d366b"])
 DIV_CMAP = LinearSegmentedColormap.from_list(
-    "div_blue_red", ["#0d366b", "#3987e5", "#f0efec", "#e0604f", "#8e1b14"])
+    "div_green_purple", ["#1b7837", "#7fbf7b", "#f7f7f7", "#af8dc3", "#762a83"])
 NO_DATA_COLOR = "#d9d9d6"
+UNRELIABLE_COLOR = "#a9a9a9"   # difference maps: within sampling error
 
 
 # =====================================================================
@@ -504,9 +507,10 @@ def map_layer(d, column_values):
     return gdf
 
 
-def draw_panel(ax, gdf, outline, cmap, vmin, vmax, title):
-    """One map panel: unclassed colors, gray for no data, county outlines on top."""
-    gdf[gdf["value"].isna()].plot(ax=ax, color=NO_DATA_COLOR, linewidth=0)
+def draw_panel(ax, gdf, outline, cmap, vmin, vmax, title, missing_color=NO_DATA_COLOR):
+    """One map panel: unclassed colors, gray for missing values (no data, or
+    within sampling error on difference maps), county outlines on top."""
+    gdf[gdf["value"].isna()].plot(ax=ax, color=missing_color, linewidth=0)
     gdf[gdf["value"].notna()].plot(ax=ax, column="value", cmap=cmap,
                                    vmin=vmin, vmax=vmax, linewidth=0)
     outline.boundary.plot(ax=ax, color="white", linewidth=0.3)
@@ -544,13 +548,18 @@ def add_metro_and_window(ax_state, ax_zoom, metro, xlim, ylim):
                   color="#555555", linewidth=0.8, linestyle="--")
 
 
-def metro_legend(fig, cfg, zoom=True):
-    """Legend for the metro boundary and the zoom window."""
+def metro_legend(fig, cfg, zoom=True, dropped=False):
+    """Legend for the metro boundary, the zoom window, and (difference maps)
+    the units screened out of the analysis."""
     from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
     handles = [Line2D([], [], color="black", linewidth=1.2, label=cfg["metro"]["name"])]
     if zoom:
         handles.append(Line2D([], [], color="#555555", linewidth=0.8, linestyle="--",
                               label="Zoom window (display only)"))
+    if dropped:
+        handles.append(Patch(facecolor="white", edgecolor="#9a9a9a", hatch="////",
+                             label="Not analyzed (no residents or missing data)"))
     fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False,
                fontsize=9, bbox_to_anchor=(0.45, 0.03 if zoom else 0.08))
 
@@ -959,7 +968,9 @@ def plot_difference_maps(data, table, small, large, cfg):
     Right: only reliable differences (unreliable units in gray).
     Top: whole state. Bottom: zoom area."""
     lim = cfg["maps"]["diff_limit"]
-    gdf = data[small]["gdf"].set_index("GEOID").loc[table.index]
+    all_units = data[small]["gdf"].set_index("GEOID")
+    gdf = all_units.loc[table.index]
+    dropped = all_units.drop(table.index)      # screened out (no residents or missing data)
     outline = data[large]["gdf"]
     metro = metro_outline(data, cfg)
     xlim, ylim = zoom_limits(cfg)
@@ -972,15 +983,16 @@ def plot_difference_maps(data, table, small, large, cfg):
     for j, (title, values) in enumerate(columns):
         layer = gdf.copy()
         layer["value"] = values
-        draw_panel(axes[0, j], layer, outline, DIV_CMAP, -lim, lim, title)
-        draw_panel(axes[1, j], layer, outline, DIV_CMAP, -lim, lim, cfg["maps"]["zoom_name"])
+        for ax, t in [(axes[0, j], title), (axes[1, j], cfg["maps"]["zoom_name"])]:
+            dropped.plot(ax=ax, facecolor="white", edgecolor="#9a9a9a", hatch="////", linewidth=0)
+            draw_panel(ax, layer, outline, DIV_CMAP, -lim, lim, t, UNRELIABLE_COLOR)
         add_metro_and_window(axes[0, j], axes[1, j], metro, xlim, ylim)
     sm_ = plt.cm.ScalarMappable(cmap=DIV_CMAP, norm=plt.Normalize(-lim, lim))
     fig.colorbar(sm_, ax=axes, shrink=0.6, extend="both",
                  label=f"Rank difference ({small} minus {large})\n"
-                       f"red = {small} more vulnerable than its {large} shows")
+                       f"purple = {small} more vulnerable than its {large} shows")
     fig.suptitle(f"Difference map: {small} minus {large} percentile rank", fontsize=12)
-    metro_legend(fig, cfg)
+    metro_legend(fig, cfg, dropped=len(dropped) > 0)
     out = Path(cfg["paths"]["maps"]) / f"difference_{SCALE_CODE[small]}_{SCALE_CODE[large]}.png"
     fig.savefig(out, dpi=200, bbox_inches="tight")
     plt.close(fig)
