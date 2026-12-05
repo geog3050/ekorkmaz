@@ -1,6 +1,12 @@
-# Data and outputs are created by the code, so they are not pushed
-data/
-outputs/
+# Data and logs are created by the code, so they are not pushed
+data/*
+!data/raw/
+data/raw/*
+!data/raw/metadata.csv
+# Simulated ranks of the Monte Carlo runs are included
+!data/processed/
+data/processed/*
+!data/processed/simulated_ranks_*.csv
 logs/
 # Never push the API key
 census_api_key.txt

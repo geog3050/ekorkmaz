@@ -23,12 +23,12 @@ are not read as effects of the unit.
 | `docs/make_workflow.py`, `docs/workflow.png` | Script that draws the workflow diagram, and the diagram |
 | `docs/Elif_Korkmaz_CV.pdf` | Author's CV |
 | `data/raw/` | Downloads, saved once and never edited (created by the code) |
-| `data/processed/` | Simulated ranks of the Monte Carlo runs (created by the code) |
+| `data/processed/` | Simulated ranks of the Monte Carlo runs: 500 percentile ranks per unit at each scale (created by the code; the files from the run in the report are in the repository) |
 | `outputs/maps/`, `outputs/tables/` | Figures and tables (created by the code) |
 | `logs/run.log` | Messages and warnings from each run |
 
-`data/` and `logs/` are not in the repository; the code creates them. `outputs/` holds the maps and tables used in the report (the code recreates them).
-`data/raw/metadata.csv` records every download (file, source, status), including failed ones (a request refused by the server or no answer after three tries); it is the only file from `data/` in the repository.
+`logs/` and the raw downloads in `data/raw` are not in the repository; the code creates them. The simulated ranks in `data/processed` (about 50 MB) are included so the Monte Carlo results can be checked without rerunning; every run recreates them. `outputs/` holds the maps and tables used in the report (the code recreates them).
+`data/raw/metadata.csv` records every download (file, source, status), including failed ones (a request refused by the server or no answer after three tries); it is the only file from `data/raw` in the repository.
 
 ## Data
 
