@@ -113,6 +113,7 @@ Python 3.11 or newer is needed (the code uses `tomllib`).
 | `seed_check` | repeats the simulation with the seeds in `check_seeds` → share of reliable differences per seed |
 | `summarize_differences` | differences → statistics and shares of area and population |
 | `plot_difference_maps`, `plot_difference_histograms` | differences → maps and histograms |
+| `plot_difference_equation` | ranks at both scales → three-panel figure: small-unit rank − larger-unit rank = difference |
 
 **Step 4. Compare scales:** `compare_scales` (rank correlation, top-20% agreement,
 reliable share, and the difference maps repeated with the additive and
@@ -140,7 +141,8 @@ state, and the largest 10% of units by area). The zoom window of the maps
 |---|---|
 | `outputs/maps/indicators/*.png` | Each indicator at the three scales (O0) |
 | `outputs/maps/index_maps_index.png` | PCA-based index, percentile rank at each scale (O1) |
-| `outputs/maps/difference_*.png` | Difference maps; right panels show reliable differences only (O2) |
+| `outputs/maps/difference_*.png` | Difference maps (green = small unit less vulnerable, purple = more); right panels show reliable differences only (O2) |
+| `outputs/maps/difference_equation_*.png` | How each difference map is made: small-unit rank − larger-unit rank = difference (O2) |
 | `outputs/maps/difference_histograms.png` | Distribution of differences by land area and population (O2) |
 | `outputs/tables/difference_summary.csv` | Nelson-style statistics for each pair (O2) |
 | `outputs/tables/differences_bg_tract.csv` (and `_bg_county`, `_tract_county`) | Rank difference, 90% interval, and reliability for every unit, for each pair (O2) |

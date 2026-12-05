@@ -33,7 +33,8 @@ Step 2  Build the index   standardize, varimax, build_index, additive_index,
                           build_all_indices, index_checks, plot_index_maps
 Step 3  Map differences   scale_pairs, difference_table, summarize_differences,
                           simulate_ranks, run_simulations, add_reliability,
-                          seed_check, plot_difference_maps, plot_difference_histograms
+                          seed_check, plot_difference_maps, plot_difference_equation,
+                          plot_difference_histograms
 Step 4  Compare scales    compare_scales, top_share_agreement, metro_summary
 Tests                     check_nesting, hand_check_table
 
@@ -999,6 +1000,46 @@ def plot_difference_maps(data, table, small, large, cfg):
     return out
 
 
+def plot_difference_equation(data, table, small, large, cfg):
+    """Shows how a difference map is made, as an equation of three maps:
+    rank of the small units  minus  rank of their larger unit  =  difference
+    (all differences, as in the left panel of plot_difference_maps).
+    The larger unit's rank is drawn on its own polygons; units that were not
+    analyzed are hatched."""
+    lim = cfg["maps"]["diff_limit"]
+    all_units = data[small]["gdf"].set_index("GEOID")
+    dropped = all_units.drop(table.index)
+    big = data[large]["gdf"].set_index("GEOID")
+    outline = data[large]["gdf"]
+    panels = [
+        (all_units.loc[table.index].assign(value=table["rank_small"]), SEQ_CMAP, 0, 100,
+         f"{small.capitalize()} rank", "Percentile rank (0-100)"),
+        (big.loc[big.index.isin(table["parent"])].assign(
+            value=table.groupby("parent")["rank_large"].first()), SEQ_CMAP, 0, 100,
+         f"{large.capitalize()} rank", "Percentile rank (0-100)"),
+        (all_units.loc[table.index].assign(value=table["diff"]), DIV_CMAP, -lim, lim,
+         "Difference (all differences)", f"Rank points; purple = {small} more vulnerable"),
+    ]
+    fig, axes = plt.subplots(1, 5, figsize=(13, 3.6),
+                             gridspec_kw={"width_ratios": [1, 0.12, 1, 0.12, 1]})
+    for k, (layer, cmap, vmin, vmax, title, label) in enumerate(panels):
+        ax = axes[2 * k]
+        if k != 1:
+            dropped.plot(ax=ax, facecolor="white", edgecolor="#9a9a9a", hatch="////", linewidth=0)
+        draw_panel(ax, layer, outline, cmap, vmin, vmax, title)
+        sm_ = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin, vmax))
+        fig.colorbar(sm_, ax=ax, orientation="horizontal", fraction=0.06, pad=0.02,
+                     extend="both" if k == 2 else "neither", label=label)
+    for ax, sign in [(axes[1], "−"), (axes[3], "=")]:
+        ax.set_axis_off()
+        ax.text(0.5, 0.55, sign, fontsize=34, ha="center", va="center", transform=ax.transAxes)
+    fig.suptitle(f"How the difference map is made: {small} rank minus {large} rank", fontsize=12)
+    out = Path(cfg["paths"]["maps"]) / f"difference_equation_{SCALE_CODE[small]}_{SCALE_CODE[large]}.png"
+    fig.savefig(out, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
 def plot_difference_histograms(tables, cfg):
     """Distribution of the differences for every pair, weighted by land area
     and by population (share of the state's total in each bin)."""
@@ -1180,6 +1221,7 @@ def run_all(config_path="config.toml"):
         table.to_csv(Path(cfg["paths"]["tables"]) /
                      f"differences_{SCALE_CODE[small]}_{SCALE_CODE[large]}.csv")
         plot_difference_maps(data, table, small, large, cfg)
+        plot_difference_equation(data, table, small, large, cfg)
         tables[(small, large)] = table
     pd.DataFrame({f"{s} - {l}": summarize_differences(t) for (s, l), t in tables.items()}
                  ).to_csv(tables_dir / "difference_summary.csv")

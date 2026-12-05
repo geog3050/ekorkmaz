@@ -139,13 +139,13 @@ cy, ch = ay + ah + 0.22, 0.62
 box(0.1, cy, hw, ch, "c  Reliability",
     ["add_reliability: reliable if the", "90% interval excludes 0"], edge=GREEN_LINE)
 box(0.1 + hw + 0.3, cy, hw, ch, "d  Map and summarize",
-    ["plot_difference_maps (gray mask)", "summarize_differences (area, population)"], edge=GREEN_LINE)
+    ["plot_difference_maps (gray mask),", "plot_difference_equation,", "summarize_differences (area, pop.)"], edge=GREEN_LINE)
 xa = 0.1 + hw / 2
 xb = 0.1 + hw + 0.3 + hw / 2
 arrow([(xa, ay + ah), (xa, cy)])
 arrow([(xb, ay + ah), (xb, ay + ah + 0.11), (xa + 0.25, ay + ah + 0.11), (xa + 0.25, cy)])
 arrow([(0.1 + hw, cy + ch / 2), (0.1 + hw + 0.3, cy + ch / 2)])
-output(y3, h3, "O2  Differences", ["3 difference maps", "(all / reliable only)", "difference_summary.csv"])
+output(y3, h3, "O2  Differences", ["3 difference maps", "(all / reliable only)", "3 equation figures", "difference_summary.csv"])
 
 # ---------------- step 4 ----------------
 y4, h4 = y3 + h3 + 0.28, 1.12
